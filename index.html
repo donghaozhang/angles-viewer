@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Angles 2.0 — 3D Camera Angle Viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+
+  .container {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    padding: 24px;
+  }
+
+  /* Left: image preview */
+  .preview {
+    width: 500px;
+    height: 500px;
+    border-radius: 12px;
+    overflow: hidden;
+    position: relative;
+    background: #111;
+  }
+  .preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .preview .close-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.6);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #999;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Right: control panel */
+  .panel {
+    width: 320px;
+    background: #1a1a1a;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .panel-header .icon {
+    width: 24px;
+    height: 24px;
+    background: linear-gradient(135deg, #6366f1, #8b5cf6);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+
+  /* 3D Viewport */
+  .viewport-container {
+    position: relative;
+    width: 100%;
+    height: 360px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    user-select: none;
+    overflow: hidden;
+    background: #141414;
+  }
+  .viewport-container:active { cursor: grabbing; }
+
+  .drag-hint {
+    position: absolute;
+    top: 12px;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    font-size: 11px;
+    color: #555;
+    line-height: 1.4;
+    pointer-events: none;
+  }
+
+  /* Three.js canvas fills viewport */
+  #viewport-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Arrow buttons */
+  .arrow-btn {
+    position: absolute;
+    background: none;
+    border: none;
+    color: #555;
+    cursor: pointer;
+    padding: 4px;
+    transition: color 0.2s;
+    z-index: 2;
+  }
+  .arrow-btn:hover { color: #fff; }
+  .arrow-btn svg { width: 24px; height: 24px; }
+  .arrow-up { top: 36px; left: 50%; transform: translateX(-50%); }
+  .arrow-down { bottom: 36px; left: 50%; transform: translateX(-50%); }
+  .arrow-left { left: 8px; top: 50%; transform: translateY(-50%); }
+  .arrow-right { right: 8px; top: 50%; transform: translateY(-50%); }
+
+  /* Checkbox row */
+  .checkbox-row {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #888;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .checkbox-row input[type="checkbox"] {
+    accent-color: #a855f7;
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Sliders */
+  .controls {
+    padding: 4px 16px 16px;
+  }
+  .control-row {
+    display: flex;
+    align-items: center;
+    padding: 12px 0;
+    border-top: 1px solid rgba(255,255,255,0.06);
+  }
+  .control-label {
+    font-size: 13px;
+    color: #888;
+    width: 70px;
+    flex-shrink: 0;
+  }
+  .control-slider {
+    flex: 1;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    background: #333;
+    border-radius: 2px;
+    outline: none;
+    margin: 0 12px;
+  }
+  .control-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    cursor: pointer;
+    box-shadow: 0 0 4px rgba(0,0,0,0.4);
+  }
+  .control-value {
+    font-size: 13px;
+    color: #fff;
+    width: 40px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* Generate button */
+  .generate-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: calc(100% - 32px);
+    margin: 0 16px 16px;
+    padding: 14px;
+    background: #c8ff00;
+    color: #000;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .generate-btn:hover { background: #d4ff33; }
+  .generate-btn .sparkle { font-size: 14px; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- Left: Image Preview -->
+  <div class="preview">
+    <img id="preview-img" src="https://d2ol7oe51mr4n9.cloudfront.net/user_2xJ5xBNT2zwiMYieV6BCLgPxT4F/f4c01e2a-1a30-4589-ad2a-ea40e0dcae7b.webp" alt="Preview" crossorigin="anonymous">
+    <button class="close-btn">✕</button>
+  </div>
+
+  <!-- Right: Control Panel -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="icon">📐</div>
+      Angles 2.0
+    </div>
+
+    <div class="viewport-container" id="viewport">
+      <div class="drag-hint">Hold and drag to change<br>camera angle</div>
+      <canvas id="viewport-canvas"></canvas>
+
+      <button class="arrow-btn arrow-up" id="btn-up">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M8 14l3.646-3.646a.5.5 0 01.708 0L16 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="arrow-btn arrow-down" id="btn-down">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M8 10l3.646 3.646a.5.5 0 00.708 0L16 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="arrow-btn arrow-left" id="btn-left">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M14 16l-3.646-3.646a.5.5 0 010-.708L14 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="arrow-btn arrow-right" id="btn-right">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M10 16l3.646-3.646a.5.5 0 000-.708L10 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="best-angles">
+        <span>Generate from 12 best angles</span>
+      </label>
+    </div>
+
+    <div class="controls">
+      <div class="control-row">
+        <span class="control-label">Rotation</span>
+        <input type="range" class="control-slider" id="rotation-slider" min="0" max="360" value="45">
+        <span class="control-value" id="rotation-value">45°</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Tilt</span>
+        <input type="range" class="control-slider" id="tilt-slider" min="-90" max="90" value="-30">
+        <span class="control-value" id="tilt-value">-30°</span>
+      </div>
+      <div class="control-row">
+        <span class="control-label">Zoom</span>
+        <input type="range" class="control-slider" id="zoom-slider" min="1" max="10" value="3" step="0.1">
+        <span class="control-value" id="zoom-value">3</span>
+      </div>
+    </div>
+
+    <button class="generate-btn">
+      Generate <span class="sparkle">✦</span> 0.2
+    </button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// === Three.js 3D Viewport ===
+const canvas = document.getElementById('viewport-canvas');
+const container = document.getElementById('viewport');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setClearColor(0x141414, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(0, 0, 6);
+
+function resize() {
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+resize();
+window.addEventListener('resize', resize);
+
+// --- Wireframe Sphere (globe lines) ---
+const sphereGroup = new THREE.Group();
+scene.add(sphereGroup);
+
+const sphereRadius = 1.5;
+const ringMaterial = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.12 });
+
+// Longitude lines (vertical great circles)
+for (let i = 0; i < 12; i++) {
+  const angle = (i / 12) * Math.PI;
+  const geom = new THREE.BufferGeometry();
+  const pts = [];
+  for (let j = 0; j <= 64; j++) {
+    const phi = (j / 64) * Math.PI * 2;
+    pts.push(
+      sphereRadius * Math.sin(phi) * Math.cos(angle),
+      sphereRadius * Math.cos(phi),
+      sphereRadius * Math.sin(phi) * Math.sin(angle)
+    );
+  }
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  sphereGroup.add(new THREE.Line(geom, ringMaterial));
+}
+
+// Latitude lines (horizontal circles)
+const latitudes = [-0.87, -0.71, -0.50, -0.26, 0, 0.26, 0.50, 0.71, 0.87];
+for (const lat of latitudes) {
+  const r = sphereRadius * Math.sqrt(1 - lat * lat);
+  const y = sphereRadius * lat;
+  const geom = new THREE.BufferGeometry();
+  const pts = [];
+  for (let j = 0; j <= 64; j++) {
+    const theta = (j / 64) * Math.PI * 2;
+    pts.push(r * Math.cos(theta), y, r * Math.sin(theta));
+  }
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  sphereGroup.add(new THREE.Line(geom, ringMaterial));
+}
+
+// --- 3D Camera Model ---
+const cameraGroup = new THREE.Group();
+scene.add(cameraGroup);
+
+// Camera body
+const bodyGeom = new THREE.BoxGeometry(0.35, 0.25, 0.25);
+const bodyMat = new THREE.MeshBasicMaterial({ color: 0x222222 });
+const bodyMesh = new THREE.Mesh(bodyGeom, bodyMat);
+cameraGroup.add(bodyMesh);
+
+// Camera body wireframe
+const bodyWire = new THREE.LineSegments(
+  new THREE.EdgesGeometry(bodyGeom),
+  new THREE.LineBasicMaterial({ color: 0x444444 })
+);
+cameraGroup.add(bodyWire);
+
+// Lens
+const lensGeom = new THREE.CylinderGeometry(0.08, 0.1, 0.12, 16);
+lensGeom.rotateX(Math.PI / 2);
+const lensMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+const lensMesh = new THREE.Mesh(lensGeom, lensMat);
+lensMesh.position.z = -0.18;
+cameraGroup.add(lensMesh);
+
+// Lens ring (white glow)
+const lensRingGeom = new THREE.RingGeometry(0.06, 0.09, 24);
+const lensRingMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, side: THREE.DoubleSide });
+const lensRing = new THREE.Mesh(lensRingGeom, lensRingMat);
+lensRing.position.z = -0.24;
+cameraGroup.add(lensRing);
+
+// Red recording dot
+const dotGeom = new THREE.CircleGeometry(0.025, 12);
+const dotMat = new THREE.MeshBasicMaterial({ color: 0xff4444, side: THREE.DoubleSide });
+const dot = new THREE.Mesh(dotGeom, dotMat);
+dot.position.set(0.12, 0.08, -0.126);
+cameraGroup.add(dot);
+
+// Viewfinder bump
+const vfGeom = new THREE.BoxGeometry(0.12, 0.08, 0.06);
+const vfMesh = new THREE.Mesh(vfGeom, new THREE.MeshBasicMaterial({ color: 0x1a1a1a }));
+vfMesh.position.y = 0.165;
+cameraGroup.add(vfMesh);
+const vfWire = new THREE.LineSegments(
+  new THREE.EdgesGeometry(vfGeom),
+  new THREE.LineBasicMaterial({ color: 0x333333 })
+);
+vfWire.position.y = 0.165;
+cameraGroup.add(vfWire);
+
+// Line from camera to center (the "beam")
+const beamGeom = new THREE.BufferGeometry();
+const beamMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 });
+const beam = new THREE.Line(beamGeom, beamMat);
+scene.add(beam);
+
+// --- Center thumbnail ---
+const thumbGroup = new THREE.Group();
+scene.add(thumbGroup);
+
+const loader = new THREE.TextureLoader();
+loader.setCrossOrigin('anonymous');
+loader.load('https://d2ol7oe51mr4n9.cloudfront.net/user_2xJ5xBNT2zwiMYieV6BCLgPxT4F/f4c01e2a-1a30-4589-ad2a-ea40e0dcae7b.webp', (tex) => {
+  const thumbGeom = new THREE.PlaneGeometry(0.45, 0.45);
+  const thumbMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+  const thumbMesh = new THREE.Mesh(thumbGeom, thumbMat);
+  thumbGroup.add(thumbMesh);
+}, undefined, () => {
+  // fallback: colored square
+  const thumbGeom = new THREE.PlaneGeometry(0.45, 0.45);
+  const thumbMat = new THREE.MeshBasicMaterial({ color: 0x333333 });
+  thumbGroup.add(new THREE.Mesh(thumbGeom, thumbMat));
+});
+
+// === State ===
+let rotation = 45;   // degrees
+let tilt = -30;       // degrees
+let zoom = 3;
+
+const rotSlider = document.getElementById('rotation-slider');
+const tiltSlider = document.getElementById('tilt-slider');
+const zoomSlider = document.getElementById('zoom-slider');
+const rotValue = document.getElementById('rotation-value');
+const tiltValue = document.getElementById('tilt-value');
+const zoomValue = document.getElementById('zoom-value');
+
+function updateFromState() {
+  rotSlider.value = rotation;
+  tiltSlider.value = tilt;
+  zoomSlider.value = zoom;
+  rotValue.textContent = Math.round(rotation) + '°';
+  tiltValue.textContent = Math.round(tilt) + '°';
+  zoomValue.textContent = zoom.toFixed(1).replace(/\.0$/, '');
+}
+
+function updateCamera3D() {
+  const rotRad = (rotation * Math.PI) / 180;
+  const tiltRad = (tilt * Math.PI) / 180;
+  const dist = sphereRadius;
+
+  const x = dist * Math.cos(tiltRad) * Math.sin(rotRad);
+  const y = dist * Math.sin(-tiltRad);
+  const z = dist * Math.cos(tiltRad) * Math.cos(rotRad);
+
+  cameraGroup.position.set(x, y, z);
+  cameraGroup.lookAt(0, 0, 0);
+
+  // Update beam
+  const pts = [new THREE.Vector3(x, y, z), new THREE.Vector3(0, 0, 0)];
+  beamGeom.setFromPoints(pts);
+
+  // Thumbnail always faces camera
+  thumbGroup.lookAt(camera.position);
+
+  // Sphere rotation for visual feel
+  sphereGroup.rotation.set(tiltRad * 0.1, rotRad * 0.1, 0);
+}
+
+// Slider events
+rotSlider.addEventListener('input', () => { rotation = +rotSlider.value; updateFromState(); });
+tiltSlider.addEventListener('input', () => { tilt = +tiltSlider.value; updateFromState(); });
+zoomSlider.addEventListener('input', () => { zoom = +zoomSlider.value; updateFromState(); });
+
+// Arrow buttons
+document.getElementById('btn-up').addEventListener('click', () => { tilt = Math.max(-90, tilt - 15); updateFromState(); });
+document.getElementById('btn-down').addEventListener('click', () => { tilt = Math.min(90, tilt + 15); updateFromState(); });
+document.getElementById('btn-left').addEventListener('click', () => { rotation = (rotation - 15 + 360) % 360; updateFromState(); });
+document.getElementById('btn-right').addEventListener('click', () => { rotation = (rotation + 15) % 360; updateFromState(); });
+
+// Drag to rotate
+let isDragging = false;
+let dragStartX, dragStartY, startRot, startTilt;
+
+canvas.addEventListener('mousedown', (e) => {
+  isDragging = true;
+  dragStartX = e.clientX;
+  dragStartY = e.clientY;
+  startRot = rotation;
+  startTilt = tilt;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!isDragging) return;
+  const dx = e.clientX - dragStartX;
+  const dy = e.clientY - dragStartY;
+  rotation = (startRot + dx * 0.5 + 360) % 360;
+  tilt = Math.max(-90, Math.min(90, startTilt + dy * 0.5));
+  updateFromState();
+});
+window.addEventListener('mouseup', () => { isDragging = false; });
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  isDragging = true;
+  dragStartX = e.touches[0].clientX;
+  dragStartY = e.touches[0].clientY;
+  startRot = rotation;
+  startTilt = tilt;
+});
+canvas.addEventListener('touchmove', (e) => {
+  if (!isDragging) return;
+  e.preventDefault();
+  const dx = e.touches[0].clientX - dragStartX;
+  const dy = e.touches[0].clientY - dragStartY;
+  rotation = (startRot + dx * 0.5 + 360) % 360;
+  tilt = Math.max(-90, Math.min(90, startTilt + dy * 0.5));
+  updateFromState();
+}, { passive: false });
+canvas.addEventListener('touchend', () => { isDragging = false; });
+
+// Scroll to zoom
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  zoom = Math.max(1, Math.min(10, zoom + e.deltaY * -0.01));
+  updateFromState();
+}, { passive: false });
+
+// === Render loop ===
+function animate() {
+  requestAnimationFrame(animate);
+  updateCamera3D();
+
+  // Zoom controls the Three.js camera distance
+  camera.position.set(0, 0, 8 - zoom * 0.4);
+
+  renderer.render(scene, camera);
+}
+
+updateFromState();
+animate();
+</script>
+</body>
+</html>
